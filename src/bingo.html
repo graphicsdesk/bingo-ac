@@ -1,0 +1,331 @@
+<div class="bingo-embed">
+  <style>
+    .bingo-embed {
+      --cell-size: min(12vmin, 120px);
+      --gap: 10px;
+      --blue-checked: #B9D9EB;
+      --cell-bg: #fff;
+      --cell-border: #d6d6d6;
+      --font-family: Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--font-family);
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+    }
+
+    .bingo-embed p {
+      margin: 0 0 12px 0;
+      text-align: center;
+      color: #444;
+    }
+
+    .bingo-embed .board {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: var(--gap);
+      width: 100%;
+      max-width: 100%;
+      padding: 1rem;
+      background-color: #a8dcab;
+      border-radius: 10px;
+      box-sizing: border-box;
+      justify-items: center;
+    }
+
+    .bingo-embed .cell {
+      background-color: white;
+      color: black;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      background: var(--cell-bg);
+      border: 2px solid white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0.4rem;
+      box-sizing: border-box;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 180ms ease, transform 120ms ease, box-shadow 120ms ease;
+      font-size: 1rem;
+      line-height: 1.1;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+      overflow: hidden;
+      word-wrap: break-word;
+    }
+
+    .bingo-embed .cell:active {
+      transform: translateY(1px);
+    }
+
+    .bingo-embed .cell.checked {
+      background: #005E2A;
+      color: white;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+      border-color: rgba(0, 0, 0, 0.06);
+    }
+
+    .bingo-embed .cell.free {
+      background: linear-gradient(180deg, #fff 0%, #f2f7ff 100%);
+      border-style: dashed;
+      color: #333;
+      font-weight: 600;
+    }
+
+    .bingo-embed .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 10px;
+    }
+
+    .bingo-embed .btn {
+      background: #0b2b36;
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .bingo-embed .btn.ghost {
+      background: transparent;
+      color: #0b2b36;
+      border: 2px solid #d6d6d6;
+    }
+
+    #bingo-free-cell {
+      background-image: url("chandgreen.png");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      border: 2px white;
+      /* keep your existing border style */
+      color: transparent;
+      /* hide text if you don’t want "FREE" visible */
+    }
+
+
+    @media (max-width: 600px) {
+      .bingo-embed .board {
+        gap: 6px;
+        padding: 8px;
+      }
+
+      .bingo-embed .cell {
+        width: clamp(50px, 18vw, 100px);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .bingo-embed {
+        --gap: 5px;
+      }
+
+      .bingo-embed .board {
+        padding: 6px;
+      }
+
+      .bingo-embed .cell {
+        font-size: 0.6rem;
+        padding: 0.2rem;
+        border-radius: 6px;
+        width: 100%;
+      }
+    }
+  </style>
+
+  <p>Click on the tasks if you've completed them!</p>
+
+  <div id="bingo-board" class="board" aria-label="Homecoming bingo board"></div>
+
+  <div class="controls">
+    <button id="bingo-reset" class="btn ghost" title="Clear all marks">Reset</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+
+  <script>
+    (function () {
+      const items = [
+        "Pull an all-nighter",
+        "Get a C- or lower on a final",
+        "Take a nap sitting straight up",
+        "Write an evil, spiteful course evaluation on CULPA",
+        "Hit paralysis mid- presentation",
+        "Fall asleep with your eyes open—scare bystanders",
+        "Wear the same clothes for more than 48 hours",
+        "Threaten dropping out and mean it",
+        "Send a mental breakdown email to your TA",
+        "Eat at JJ’s between 4 and 6 a.m.",
+        "Skip 3 (or more) showers",
+        "Throw your phone during a temper tantrum",
+        "Get an A on a final!",
+        "Trade in your jeans for sweatpants",
+        "Drop a metal water bottle in the library",
+        "Move libraries because one closed",
+        "Mix up the day of the week",
+        "Consume 500+ mg of caffeine in one day",
+        "Sleep under a desk",
+        "Leave the library due to lack of seats",
+        "Witness something creepy in the stacks…",
+        "Audibly fart in a crowded library",
+        "Go off on a complete stranger",
+        "Eat at ButCaf as dinner"
+      ];
+
+      const STORAGE_KEY = "homecoming_bingo_state_v1";
+      const boardEl = document.getElementById("bingo-board");
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) && parsed.length === 25 ? parsed : Array(25).fill(false);
+        } catch {
+          return Array(25).fill(false);
+        }
+      }
+
+      function saveState(state) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+        if (checkBingo(state)) {
+          triggerConfetti();
+        }
+
+      }
+
+      const state = loadState();
+      let itemIndex = 0;
+
+      for (let i = 0; i < 25; i++) {
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        cell.type = "button";
+        cell.setAttribute("data-index", i);
+        cell.setAttribute("aria-pressed", "false");
+
+        if (i === 12) {
+          cell.classList.add("free");
+          cell.id = "bingo-free-cell";
+          cell.innerHTML = "<div style='font-size:0.9rem'>FREE<br></div>";
+          cell.addEventListener("click", () => {
+            cell.animate([{ transform: "scale(1)" }, { transform: "scale(0.98)" }, { transform: "scale(1)" }], { duration: 160 });
+          });
+          state[i] = false;
+        } else {
+          const text = items[itemIndex++] || "";
+          cell.innerHTML = `<span class="label">${escapeHtml(text)}</span>`;
+          if (state[i]) {
+            cell.classList.add("checked");
+            cell.setAttribute("aria-pressed", "true");
+          }
+          cell.addEventListener("click", () => {
+            const idx = Number(cell.getAttribute("data-index"));
+            const checked = cell.classList.toggle("checked");
+            cell.setAttribute("aria-pressed", checked ? "true" : "false");
+            state[idx] = checked;
+            saveState(state);
+          });
+        }
+
+        boardEl.appendChild(cell);
+      }
+
+      document.getElementById("bingo-reset").addEventListener("click", () => {
+        for (let i = 0; i < 25; i++) {
+          if (i === 12) continue;
+          const btn = boardEl.querySelector(`[data-index="${i}"]`);
+          if (btn) {
+            btn.classList.remove("checked");
+            btn.setAttribute("aria-pressed", "false");
+          }
+          state[i] = false;
+        }
+        saveState(state);
+      });
+
+      function escapeHtml(s) {
+        return s
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+
+      // Resize text dynamically
+      function resizeAllText() {
+        const cells = document.querySelectorAll(".bingo-embed .cell:not(.free)");
+        let minSize = Infinity;
+        cells.forEach(cell => {
+          const span = cell.querySelector(".label");
+          if (!span) return;
+          span.style.fontSize = "16px";
+          const boxHeight = cell.clientHeight - 8;
+          const boxWidth = cell.clientWidth - 8;
+          let size = 16;
+          while ((span.scrollHeight > boxHeight || span.scrollWidth > boxWidth) && size > 8) {
+            size -= 0.5;
+            span.style.fontSize = size + "px";
+          }
+          if (size < minSize) minSize = size;
+        });
+        cells.forEach(cell => {
+          const span = cell.querySelector(".label");
+          if (span) span.style.fontSize = minSize + "px";
+        });
+      }
+
+      function triggerConfetti() {
+        if (typeof confetti !== "undefined") {
+          confetti({
+            particleCount: 120,
+            spread: 90,
+            origin: { y: 0.3 }
+          });
+        } else {
+          console.log("🎉 Bingo!");
+        }
+      }
+
+
+      function checkBingo(state) {
+        const size = 5;
+        const lines = [];
+
+        // Rows
+        for (let r = 0; r < size; r++) {
+          lines.push([0, 1, 2, 3, 4].map(c => r * size + c));
+        }
+
+        // Columns
+        for (let c = 0; c < size; c++) {
+          lines.push([0, 1, 2, 3, 4].map(r => r * size + c));
+        }
+
+        // Diagonals
+        lines.push([0, 6, 12, 18, 24]); // top-left to bottom-right
+        lines.push([4, 8, 12, 16, 20]); // top-right to bottom-left
+
+        // Ignore center (free space)
+        const isChecked = (i) => (i === 12 ? true : state[i]);
+
+        // Check each line
+        return lines.some(line => line.every(i => isChecked(i)));
+      }
+
+
+      window.addEventListener("load", resizeAllText);
+      window.addEventListener("resize", resizeAllText);
+    })();
+  </script>
+</div>
